@@ -7,7 +7,7 @@
 #   docker compose --profile reproduzir up              -> same, with a recorded bag (BAG=...)
 #   ... --profile gravar                                -> records sensor + results into ./data
 #   ... --profile foxglove                              -> foxglove_bridge (port 8765)
-#   ... --profile rviz                                  -> rviz2 (Linux, X11)
+#   ... --profile rviz                                  -> rviz2 (Linux, X11), loads the saved demo layout
 #
 # LD-MRS (4-layer LiDAR, sick_scan_xd 3.9.0, publishes /cloud):
 #   docker compose --profile ldmrs_replay up            -> fake sensor (RAW=...) + driver + perception + planner
@@ -102,4 +102,5 @@ services:
       - QT_X11_NO_MITSHM=1
     volumes:
       - /tmp/.X11-unix:/tmp/.X11-unix:rw
-    command: rviz2 -f base_link
+      - ./tools/roadsense.rviz:/root/.rviz2/roadsense.rviz:ro
+    command: rviz2 -f cloud -d /root/.rviz2/roadsense.rviz
