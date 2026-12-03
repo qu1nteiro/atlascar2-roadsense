@@ -16,6 +16,20 @@
     y_max: 10.0
     mark_free: true
 
+/**/cloud_to_grid:
+  ros__parameters:
+    cloud_topic: /cloud
+    grid_frame: cloud        # LD-MRS sensor frame; set base_link once a TF
+                             # sensor->car exists (URDF / static_transform_publisher)
+    resolution: 0.2
+    x_min: -5.0
+    x_max: 35.0
+    y_min: -10.0
+    y_max: 10.0
+    mark_free: true
+    range_min: 0.3           # hits closer than this are noise / the car itself
+    range_max: 100.0
+
 /**/local_astar:
   ros__parameters:
     rate: 5.0

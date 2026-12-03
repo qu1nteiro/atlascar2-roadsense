@@ -56,17 +56,25 @@ services:
       hostname:=${LDMRS_HOST:-127.0.0.1}
 
   # ----------------------------------------------------------------- processing
-  percecao:                   # the group's node: sensor -> grelha_local
+  percecao:                   # simulated path: /scan -> grelha_local
     <<: *ros
+    profiles: [simulado]
     command: >
       ros2 run va_g03 scan_to_grid --ros-args -r __ns:=/${GRUPO:-g03}
+      --params-file /ws/install/va_g03/share/va_g03/config/params.yaml
+
+  percecao_cloud:             # LD-MRS path: /cloud (4-layer PointCloud2) -> grelha_local
+    <<: *ros
+    profiles: [ldmrs, ldmrs_replay, reproduzir]
+    command: >
+      ros2 run va_g03 cloud_to_grid --ros-args -r __ns:=/${GRUPO:-g03}
       --params-file /ws/install/va_g03/share/va_g03/config/params.yaml
 
   planeador:                  # shared by all: grelha_local -> caminho_local + estado
     <<: *ros
     command: >
       ros2 run va_planeamento local_astar --ros-args -r __ns:=/${GRUPO:-g03}
-      --params-file /ws/install/va_planeamento/share/va_planeamento/config/params.yaml
+      --params-file /ws/install/va_g03/share/va_g03/config/params.yaml
 
   # ----------------------------------------------------------------- recording and visualization
   gravador:

@@ -23,6 +23,7 @@ setup(
         'console_scripts': [
             'fake_scan = va_g03.fake_scan:main',
             'scan_to_grid = va_g03.scan_to_grid:main',
+            'cloud_to_grid = va_g03.cloud_to_grid:main',
         ],
     },
 )
