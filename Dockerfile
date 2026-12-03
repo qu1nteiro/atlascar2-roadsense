@@ -7,11 +7,13 @@ FROM ${BASE_IMAGE}
 SHELL ["/bin/bash", "-c"]
 
 # Everything the app needs is installed here. If it is not in the Dockerfile, it does not exist.
-# The group's sensor driver goes in this list (e.g. ros-jazzy-velodyne, ros-jazzy-usb-cam).
 RUN apt-get update && apt-get install -y --no-install-recommends \
+        git \
+        python3-rosdep \
         ros-jazzy-rosbag2-storage-mcap \
         ros-jazzy-foxglove-bridge \
         ros-jazzy-rviz2 \
+        ros-jazzy-diagnostic-updater \
         python3-numpy \
         python3-pytest \
     && rm -rf /var/lib/apt/lists/*
@@ -20,6 +22,42 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /ws
 COPY src/ src/
 RUN source /opt/ros/jazzy/setup.bash && colcon build
+
+# ------------------------------------------------------------------------
+# LD-MRS driver stack (frozen 2026-12-03)
+#
+# sick_scan_xd is pinned to 3.9.0, the last release with LD-MRS support.
+# SICKAG deleted its own libsick_ldmrs repository, so we use the public copy
+# kept by Virya AI ("upstream removed from GitHub").
+
+# Replay tool, fake LD-MRS sensor used to produce bags from raw captures
+COPY tools/ldmrs_fake_sensor.py /opt/ldmrs_fake_sensor.py
+
+RUN git clone --depth 1 https://github.com/virya-ai/libsick_ldmrs.git src/libsick_ldmrs && \
+    git clone --branch 3.9.0 --depth 1 https://github.com/SICKAG/sick_scan_xd.git src/sick_scan_xd
+
+# Build dependencies declared by the two driver packages
+RUN rosdep init || true && rosdep update && \
+    apt-get update && \
+    rosdep install --from-paths src/libsick_ldmrs src/sick_scan_xd --ignore-src -r -y && \
+    rm -rf /var/lib/apt/lists/*
+
+# Build 1, the LD-MRS decoder library
+RUN source /opt/ros/jazzy/setup.bash && \
+    colcon build --packages-select libsick_ldmrs --event-handlers console_direct+
+
+# Workaround (2026-12-03): sick_scan_xd asks the linker for a library named
+# SickLDMRS, but the library is built as sick_ldmrs. Give it that second name.
+RUN ln -s /ws/install/libsick_ldmrs/lib/libsick_ldmrs.so.0 \
+          /ws/install/libsick_ldmrs/lib/libSickLDMRS.so
+
+# Build 2, the driver, with the library folder on the linker search path
+RUN source /opt/ros/jazzy/setup.bash && source install/setup.bash && \
+    colcon build --packages-select sick_scan_xd --cmake-args \
+      " -DROS_VERSION=2" \
+      " -DCMAKE_EXE_LINKER_FLAGS=-L/ws/install/libsick_ldmrs/lib" \
+      " -DCMAKE_SHARED_LINKER_FLAGS=-L/ws/install/libsick_ldmrs/lib" \
+      --event-handlers console_direct+
 
 # Entrypoint: loads ROS 2 and the workspace before any command
 RUN printf '%s\n' '#!/bin/bash' 'set -e' \

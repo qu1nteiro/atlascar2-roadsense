@@ -1,5 +1,6 @@
 # Group project: perception -> local occupancy grid -> local planner (A*).
-# GRUPO and ROS_DOMAIN_ID come from the .env file.
+# GRUPO, ROS_DOMAIN_ID, BAG and TOPICOS can be set as environment variables
+# (the defaults used below are g03, 42, set_BAG and /scan /tf /tf_static).
 #
 #   docker compose build
 #   docker compose --profile simulado up                -> simulated LiDAR + perception + planner
@@ -7,6 +8,10 @@
 #   ... --profile gravar                                -> records sensor + results into ./data
 #   ... --profile foxglove                              -> foxglove_bridge (port 8765)
 #   ... --profile rviz                                  -> rviz2 (Linux, X11)
+#
+# LD-MRS (4-layer LiDAR, sick_scan_xd 3.9.0, publishes /cloud):
+#   docker compose --profile ldmrs_replay up            -> fake sensor (RAW=...) + driver + perception + planner
+#   LDMRS_HOST=192.168.0.6 docker compose --profile ldmrs up   -> driver against the real sensor
 
 x-ros: &ros
   build: .
@@ -29,19 +34,26 @@ services:
       ros2 run va_g03 fake_scan --ros-args
       --params-file /ws/install/va_g03/share/va_g03/config/params.yaml
 
-  reprodutor:                 # replays a bag from ./data (only the topics in TOPICOS, see .env)
+  reprodutor:                 # replays a bag from ./data (only the topics in the TOPICOS env var)
     <<: *ros
     profiles: [reproduzir]
     command: >
       ros2 bag play /data/${BAG:-set_BAG} --loop
       --topics ${TOPICOS:-/scan /tf /tf_static}
 
-  # driver:                   # the group's real sensor driver (example: Hokuyo 2D LiDAR)
-  #   <<: *ros
-  #   profiles: [sensor]
-  #   command: >
-  #     ros2 run urg_node urg_node_driver --ros-args
-  #     -p ip_address:=192.168.0.10 -p laser_frame_id:=lidar2d_frente
+  replay_ldmrs:               # fake LD-MRS sensor, replays a raw capture from ./data
+    <<: *ros
+    profiles: [ldmrs_replay]
+    command: >
+      python3 /opt/ldmrs_fake_sensor.py
+      /data/${RAW:-g03_ldmrs_raw.bin} ${RATE:-185000}
+
+  driver_ldmrs:               # sick_scan_xd 3.9.0, publishes /cloud (PointCloud2)
+    <<: *ros
+    profiles: [ldmrs, ldmrs_replay]
+    command: >
+      ros2 launch sick_scan_xd sick_ldmrs.launch.py
+      hostname:=${LDMRS_HOST:-127.0.0.1}
 
   # ----------------------------------------------------------------- processing
   percecao:                   # the group's node: sensor -> grelha_local
@@ -54,7 +66,7 @@ services:
     <<: *ros
     command: >
       ros2 run va_planeamento local_astar --ros-args -r __ns:=/${GRUPO:-g03}
-      --params-file /ws/install/va_g03/share/va_g03/config/params.yaml
+      --params-file /ws/install/va_planeamento/share/va_planeamento/config/params.yaml
 
   # ----------------------------------------------------------------- recording and visualization
   gravador:
@@ -63,7 +75,7 @@ services:
     command: >
       bash -c 'exec ros2 bag record -s mcap
       -o /data/${GRUPO:-g03}_results_$$(date +%Y%m%d_%H%M%S)
-      /scan /tf /tf_static
+      /scan /tf /tf_static /cloud
       /${GRUPO:-g03}/grelha_local /${GRUPO:-g03}/zona_proibida
       /${GRUPO:-g03}/caminho_local /${GRUPO:-g03}/estado'
 

@@ -1,3 +1,0 @@
-# Scripts and config files always with Linux line endings (LF),
-# even when the repository is cloned on Windows.
-* text=auto eol=lf
